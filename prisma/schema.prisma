@@ -1,0 +1,266 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  OWNER
+  ADMIN
+  TRAINER
+  RECEPTIONIST
+  MEMBER
+}
+
+enum MemberStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+enum MembershipStatus {
+  ACTIVE
+  EXPIRED
+  FROZEN
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum PaymentMethod {
+  CASH
+  UPI
+  BANK_TRANSFER
+  CARD
+  OTHER
+}
+
+model Organization {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  email     String?
+  phone     String?
+  address   String?
+  logo      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users           User[]
+  members         Member[]
+  trainers        Trainer[]
+  membershipPlans MembershipPlan[]
+  memberships     Membership[]
+  payments        Payment[]
+  notifications   Notification[]
+  attendances Attendance[]
+}
+
+model User {
+   id             String       @id
+  organizationId String
+  name           String
+  email          String
+  passwordHash   String?
+  role           UserRole     @default(MEMBER)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  member       Member?
+  trainer      Trainer?
+
+  @@unique([organizationId, email])
+  @@index([organizationId])
+}
+
+model Member {
+  id             String       @id @default(cuid())
+  organizationId String
+  userId         String?      @unique
+  firstName      String
+  lastName       String?
+  email          String?
+  phone          String?
+  dateOfBirth    DateTime?
+  gender         String?
+  profileImage   String?
+  address        String?
+  emergencyName  String?
+  emergencyPhone String?
+  height         Float?
+  weight         Float?
+  goal           String?
+  status         MemberStatus @default(ACTIVE)
+  joinedAt       DateTime     @default(now())
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  trainerId String?
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  memberships  Membership[]
+  payments     Payment[]
+  notifications Notification[]
+  attendances Attendance[]
+  trainer   Trainer? @relation(fields: [trainerId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId])
+  @@index([organizationId, status])
+}
+
+model Trainer {
+  id             String   @id @default(cuid())
+  organizationId String
+  userId         String?  @unique
+  firstName      String
+  lastName       String?
+  email          String?
+  phone          String?
+  specialization String?
+  experience     Int?
+  joinedAt       DateTime @default(now())
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  assignedMembers Member[]
+
+  @@index([organizationId])
+}
+
+model MembershipPlan {
+  id             String   @id @default(cuid())
+  organizationId String
+  name           String
+  description    String?
+  durationDays   Int
+  price          Decimal  @db.Decimal(10, 2)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  memberships  Membership[]
+
+  @@index([organizationId])
+}
+
+model Membership {
+  id             String           @id @default(cuid())
+  organizationId String
+  memberId       String
+  planId         String
+  startDate      DateTime
+  endDate        DateTime
+  status         MembershipStatus @default(ACTIVE)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  member       Member        @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  plan         MembershipPlan @relation(fields: [planId], references: [id], onDelete: Restrict)
+  payments     Payment[]
+
+  @@index([organizationId])
+  @@index([memberId])
+  @@index([organizationId, status])
+}
+
+model Payment {
+  id             String        @id @default(cuid())
+  organizationId String
+  memberId       String
+  membershipId   String?
+  amount         Decimal       @db.Decimal(10, 2)
+  status         PaymentStatus @default(PAID)
+  method         PaymentMethod
+  transactionId  String?
+  notes          String?
+  paidAt         DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  member       Member       @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  membership   Membership?  @relation(fields: [membershipId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId])
+  @@index([memberId])
+  @@index([organizationId, status])
+}
+
+enum NotificationType {
+  MEMBERSHIP_CONFIRMATION
+  PAYMENT_RECEIPT
+}
+
+enum NotificationChannel {
+  EMAIL
+  WHATSAPP
+  SMS
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+model Notification {
+  id             String               @id @default(cuid())
+  organizationId String
+  memberId       String
+  type           NotificationType
+  channel        NotificationChannel
+  status         NotificationStatus   @default(PENDING)
+  recipient      String
+  subject        String?
+  error          String?
+  sentAt         DateTime?
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  member       Member       @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([memberId])
+  @@index([organizationId, status])
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+}
+
+model Attendance {
+  id             String           @id @default(cuid())
+  organizationId String
+  memberId       String
+  date           DateTime
+  checkIn        DateTime?
+  checkOut       DateTime?
+  status         AttendanceStatus @default(PRESENT)
+  notes          String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  member       Member       @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, memberId, date])
+  @@index([organizationId])
+  @@index([memberId])
+  @@index([organizationId, date])
+  @@index([organizationId, status])
+}
